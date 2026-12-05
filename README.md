@@ -1,8 +1,8 @@
 # patplay
 
 A pat playground: an editor in the browser, the programs run by a server
-written in pat (on [patapi](../patapi)). Local and private for now: it
-serves on 127.0.0.1 only.
+written in pat (on [patapi](../patapi)). It serves on 127.0.0.1 by
+default.
 
 ```sh
 cd ui && npm install && npm run build && cd ..   # the page (CodeMirror)
