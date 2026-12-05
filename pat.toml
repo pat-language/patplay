@@ -4,7 +4,7 @@ entry = "src/server.pat"
 description = "a pat playground: an editor in the browser, programs run by the server"
 
 [pat]
-commit = "92eaace"
+commit = "7ecb7ee"
 
 [dependencies]
 patapi = { path = "../patapi/src" }
