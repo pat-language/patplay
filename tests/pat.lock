@@ -1,0 +1,23 @@
+# written by pat; edit pat.toml instead
+
+[[requirement]]
+name = "patapi"
+url = "github.com/pat-language/patapi"
+tag = "v0.1.0"
+dir = ""
+
+[[package]]
+name = "patapi"
+url = "github.com/pat-language/patapi"
+git = "https://github.com/pat-language/patapi"
+version = "v0.1.0"
+commit = "31211b222b398be4b7142a19e35d76812c6e2cc6"
+dir = ""
+
+[[package]]
+name = "patdyn"
+url = "github.com/pat-language/patdyn"
+git = "https://github.com/pat-language/patdyn"
+version = "v0.1.0"
+commit = "e66b9f7f3901b2303eb1cae2c5e9f25b672d2632"
+dir = ""

@@ -4,7 +4,8 @@ entry = "src/server.pat"
 description = "a pat playground: an editor in the browser, programs run by the server"
 
 [pat]
-commit = "7ecb7ee"
+commit = "1805943"
+version = "0.7.4"         # the oldest pat it supports
 
 [dependencies]
-patapi = { path = "../patapi/src" }
+patapi = { github = "pat-language/patapi", tag = "v0.1.0" }

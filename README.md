@@ -1,7 +1,7 @@
 # patplay
 
 A pat playground: an editor in the browser, the programs run by a server
-written in pat (on [patapi](../patapi)). It serves on 127.0.0.1 by
+written in pat (on [patapi](https://github.com/pat-language/patapi)). It serves on 127.0.0.1 by
 default.
 
 ```sh
