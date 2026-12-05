@@ -13,6 +13,7 @@ Environment=PATPLAY_PORT=9090
 Environment=PAT_WASI_SYSROOT=/opt/wasi/wasi-sysroot-patched
 Environment=HOME=/tmp
 Environment=XDG_CACHE_HOME=/var/lib/patplay/cache
+Environment=PAT_OFFLINE=1
 Environment=PATPLAY_NO_LTO=1
 Environment=PATPLAY_JAIL=required
 Environment=PATH=/opt/pat/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
