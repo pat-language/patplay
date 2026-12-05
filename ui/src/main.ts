@@ -57,6 +57,7 @@ const view = new EditorView({
 
 function setCode(code: string) {
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: code } });
+  window.history.replaceState(null, "", "#" + encodeURIComponent(code));
 }
 
 function add(text: string, cls?: string) {
@@ -150,7 +151,9 @@ async function loadExamples() {
   }
   select.onchange = () => setCode(examples[Number(select.value)].code);
   const saved = (() => { try { return localStorage.getItem("patplay.code"); } catch { return null; } })();
-  setCode(saved ?? examples[0]?.code ?? "");
+  const h = window.location.hash;
+  const fromHash = h.length > 1 ? decodeURIComponent(h.slice(1)) : null;
+  setCode(fromHash ?? saved ?? examples[0]?.code ?? "");
 }
 
 view.dom.addEventListener("input", () => {

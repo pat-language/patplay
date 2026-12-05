@@ -1,0 +1,50 @@
+[Unit]
+Description=patplay: the pat playground server (127.0.0.1 only, behind nginx)
+After=network.target
+
+[Service]
+Type=simple
+User=patplay
+Group=patplay
+WorkingDirectory=/opt/patplay
+Environment=PATPLAY_PAT=/opt/pat/bin/pat
+Environment=PATPLAY_PATC=/opt/pat/bin/patc
+Environment=PATPLAY_PORT=9090
+Environment=PAT_WASI_SYSROOT=/opt/wasi/wasi-sysroot-patched
+Environment=HOME=/tmp
+Environment=XDG_CACHE_HOME=/var/lib/patplay/cache
+Environment=PATPLAY_NO_LTO=1
+Environment=PATPLAY_JAIL=required
+Environment=PATH=/opt/pat/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/opt/pat/bin/pat run
+# persistent home for patc's runtime object cache (rt-cache), writable under ProtectSystem=strict
+StateDirectory=patplay patplay/cache
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+# (no ProcSubset=pid: bubblewrap reads /proc/sys/kernel/overflowuid when
+# creating the per-run user namespace; the jail mounts its own /proc)
+# the per-run bubblewrap jail needs user/mount/PID namespaces
+RestrictNamespaces=no
+LockPersonality=yes
+RestrictRealtime=yes
+# no RestrictSUIDSGID: its seccomp deny-list breaks bubblewrap's openat2
+# under the SystemCallFilter allow-list (bwrap gets ENOSYS). NoNewPrivileges
+# and the empty CapabilityBoundingSet already prevent setuid games.
+# @mount + openat2: the per-run bubblewrap jail sets up its mount namespace
+SystemCallFilter=@system-service @mount openat2
+UMask=0077
+MemoryMax=1G
+CPUQuota=400%
+TasksMax=256
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

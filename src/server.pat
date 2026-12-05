@@ -4,13 +4,18 @@ a program with `pat run` under limits and answers its output.
     pat run                          # http://127.0.0.1:8080
     PATPLAY_PAT=/path/to/pat pat run # another pat binary
 
-Each run: the code on a shell's stdin, written to a fresh directory
-(`mktemp -d`), run there by `pat run main.pat` (or `--interp`) with a CPU
+Where bubblewrap is installed (/usr/bin/bwrap), each run is jailed: its
+own user, PID, network and mount namespaces, a throwaway UID (65534), a
+read-only system, a fresh /tmp, and it is killed with the server
+(`--die-with-parent`). PATPLAY_JAIL=required makes the server refuse to
+start without it (a public deployment sets it); elsewhere (macOS, a
+local machine) runs are not jailed and the server says so when it
+starts. Inside, the code runs
+from a fresh directory (`mktemp -d`) by `pat run main.pat` (or
+`--interp`, or `patc --target wasm` for the browser build) with a CPU
 limit (`ulimit -t`), a wall-clock limit (perl's `alarm`) and, where the
 system enforces it, a memory limit; the directory is removed after. The
-limits keep a runaway program from holding the machine; they are not a
-sandbox: a public deployment runs this server in a container without
-network or a persistent file system.
+limits keep a runaway program from holding the machine.
 """
 
 from std.fs import read_file, exists
@@ -106,6 +111,58 @@ def patc_binary() -> str:
     """
     return env_var("PATPLAY_PATC").unwrap_or("patc")
 
+BWRAP = "/usr/bin/bwrap"
+
+def jailed() -> bool:
+    """Whether runs and builds are jailed: bubblewrap is installed.
+
+    returns: true when /usr/bin/bwrap exists.
+    """
+    return exists(BWRAP)
+
+def jail_binds() -> list[str]:
+    """The read-write bind mounts of a build: patc's cache, so the runtime
+    objects it compiles once stay between builds.
+
+    returns: `$XDG_CACHE_HOME` when it is set and exists, else nothing.
+    """
+    var c = env_var("XDG_CACHE_HOME").unwrap_or("")
+    if c != "" and exists(c):
+        return [c]
+    return []
+
+def jail_args(binds: list[str]) -> list[str]:
+    """The bubblewrap arguments jailing one run or build; none when
+    bubblewrap is not installed.
+
+    The jailed process gets its own user, PID, network and mount
+    namespaces, the throwaway UID 65534, a read-only system, a fresh
+    /tmp, and dies with this server (`--die-with-parent`).
+
+    binds: extra read-write bind mounts (`--bind src dst`), the compiler
+      cache for builds.
+    returns: bwrap's arguments, up to the command to run.
+    """
+    if not jailed():
+        return []
+    var a = [
+        BWRAP,
+        "--unshare-all",
+        "--uid", "65534",
+        "--gid", "65534",
+        "--die-with-parent",
+        "--new-session",
+        "--ro-bind", "/", "/",
+        "--dev", "/dev",
+        "--proc", "/proc",
+        "--tmpfs", "/tmp",
+    ]
+    for b in binds:
+        a.append("--bind")
+        a.append(b)
+        a.append(b)
+    return a
+
 def cut(s: str) -> (str, bool):
     """An output cut at OUTPUT_BYTES.
 
@@ -130,7 +187,10 @@ def run_code(req: RunRequest) -> RunResult throws HTTPException:
         mode = " --interp"
     var script = f"d=$(mktemp -d) || exit 125; cat > \"$d/main.pat\"; cd \"$d\"; ulimit -t {CPU_SECONDS}; ulimit -v {MEMORY_KB} 2>/dev/null; perl -e 'alarm shift; exec @ARGV' {WALL_SECONDS} \"$PATPLAY_BIN\" run{mode} main.pat; s=$?; cd /; rm -rf \"$d\"; if [ $s -ge 128 ]; then echo \"stopped: a limit was reached ({CPU_SECONDS} s of CPU, {WALL_SECONDS} s in all)\" >&2; exit 124; fi; exit $s"
     var t0 = perf_counter()
-    var r = run_process(["/usr/bin/env", f"PATPLAY_BIN={pat_binary()}", "/bin/sh", "-c", script], req.code)
+    var cmd = jail_args([])
+    for c in ["/usr/bin/env", f"PATPLAY_BIN={pat_binary()}", "/bin/sh", "-c", script]:
+        cmd.append(c)
+    var r = run_process(cmd, req.code)
     var ms = int((perf_counter() - t0) * 1000.0)
     match r:
         case Ok(out):
@@ -153,7 +213,10 @@ def compile_code(req: CompileRequest) -> CompileResult throws HTTPException:
         raise HTTPException(400, "an empty program")
     var script = f"d=$(mktemp -d) || exit 125; cat > \"$d/main.pat\"; cd \"$d\"; ulimit -t {CPU_SECONDS}; ulimit -v {MEMORY_KB} 2>/dev/null; perl -e 'alarm shift; exec @ARGV' {WALL_SECONDS} \"$PATPLAY_PATC\" main.pat -o main.wasm --target wasm > /dev/null; s=$?; if [ $s -eq 0 ]; then base64 < main.wasm | tr -d '\\n'; fi; cd /; rm -rf \"$d\"; if [ $s -ge 128 ]; then echo \"stopped: a limit was reached ({CPU_SECONDS} s of CPU, {WALL_SECONDS} s in all)\" >&2; exit 124; fi; exit $s"
     var t0 = perf_counter()
-    var r = run_process(["/usr/bin/env", f"PATPLAY_PATC={patc_binary()}", "/bin/sh", "-c", script], req.code)
+    var cmd = jail_args(jail_binds())
+    for c in ["/usr/bin/env", f"PATPLAY_PATC={patc_binary()}", "/bin/sh", "-c", script]:
+        cmd.append(c)
+    var r = run_process(cmd, req.code)
     var ms = int((perf_counter() - t0) * 1000.0)
     match r:
         case Ok(out):
@@ -200,10 +263,16 @@ app.post("/api/compile", compile_code)
 app.mount("/static", StaticFiles(here("ui/dist")))
 
 def main() throws IoError, ValueError:
-    """Serve on 127.0.0.1:8080 (a local address: the playground is not
-    public).
+    """Serve on 127.0.0.1, port PATPLAY_PORT (8080 by default): a local
+    address, the playground is not public.
 
-    throws IoError: the port cannot be bound.
+    throws IoError: the port cannot be bound, or PATPLAY_JAIL=required
+      and bubblewrap is missing.
     throws ValueError: a route is malformed.
     """
-    app.run("127.0.0.1", 8080)
+    var port = int(env_var("PATPLAY_PORT").unwrap_or("8080"))
+    if not jailed():
+        if env_var("PATPLAY_JAIL").unwrap_or("") == "required":
+            raise IoError(f"PATPLAY_JAIL=required but {BWRAP} is missing: runs would not be jailed")
+        print(f"patplay: {BWRAP} is missing, runs and builds are not jailed (a local machine only)")
+    app.run("127.0.0.1", port)
