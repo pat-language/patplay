@@ -1,0 +1,9 @@
+[pat]
+commit = "92eaace"
+
+[package]
+name = "patplay_tests"
+description = "patplay's server, through patapi's TestClient"
+
+[dependencies]
+patplay = { path = "../src" }

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pat playground</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <strong>pat playground</strong>
+  <select id="examples" aria-label="Examples"></select>
+  <select id="mode" aria-label="Where the program runs">
+    <option value="jit">JIT (server)</option>
+    <option value="interp">interpreter (server)</option>
+    <option value="wasm">wasm (your browser)</option>
+  </select>
+  <button id="run" title="Run (Ctrl-Enter)">Run</button>
+  <span id="status"></span>
+</header>
+<main>
+  <section id="editor" aria-label="Code"></section>
+  <section id="output" aria-label="Output"><pre id="out"></pre></section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

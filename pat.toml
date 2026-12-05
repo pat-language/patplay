@@ -1,0 +1,10 @@
+[package]
+name = "patplay"
+entry = "src/server.pat"
+description = "a pat playground: an editor in the browser, programs run by the server"
+
+[pat]
+commit = "92eaace"
+
+[dependencies]
+patapi = { path = "../patapi/src" }

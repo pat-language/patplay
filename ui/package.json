@@ -1,0 +1,22 @@
+{
+  "name": "patplay-ui",
+  "private": true,
+  "version": "0.1.0",
+  "description": "patplay's page: the editor, the examples, the output",
+  "scripts": {
+    "build": "esbuild app=src/main.ts worker=src/worker.ts --bundle --minify --target=es2020 --outdir=dist && cp src/index.html src/style.css dist/",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@codemirror/commands": "6.8.1",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/language": "6.11.0",
+    "@codemirror/state": "6.5.2",
+    "@codemirror/view": "6.36.8",
+    "@lezer/highlight": "1.2.5"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.4",
+    "typescript": "5.8.3"
+  }
+}
