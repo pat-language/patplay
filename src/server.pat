@@ -27,6 +27,8 @@ from patapi.app import App, HTTPException, StaticFiles
 CPU_SECONDS = 10
 WALL_SECONDS = 15
 MEMORY_KB = 2000000
+# the size of a run's /tmp
+TMP_BYTES = 67108864
 OUTPUT_BYTES = 65536
 
 @clone
@@ -137,7 +139,11 @@ def jail_args(binds: list[str]) -> list[str]:
 
     The jailed process gets its own user, PID, network and mount
     namespaces, the throwaway UID 65534, a read-only system, a fresh
-    /tmp, and dies with this server (`--die-with-parent`).
+    /tmp of TMP_BYTES, and dies with this server (`--die-with-parent`).
+    It cannot create user namespaces of its own. /run, /var, /home,
+    /root, /srv and /mnt are empty in it, so it reaches no host socket
+    and reads no user file; the compiler cache comes back read-only (a
+    run) or read-write (a build, through `binds`).
 
     binds: extra read-write bind mounts (`--bind src dst`), the compiler
       cache for builds.
@@ -148,15 +154,27 @@ def jail_args(binds: list[str]) -> list[str]:
     var a = [
         BWRAP,
         "--unshare-all",
+        "--unshare-user",
         "--uid", "65534",
         "--gid", "65534",
         "--die-with-parent",
         "--new-session",
+        "--disable-userns",
+        "--assert-userns-disabled",
         "--ro-bind", "/", "/",
         "--dev", "/dev",
         "--proc", "/proc",
+        "--size", str(TMP_BYTES),
         "--tmpfs", "/tmp",
     ]
+    for m in ["/run", "/var", "/home", "/root", "/srv", "/mnt"]:
+        a.append("--tmpfs")
+        a.append(m)
+    var cache = env_var("XDG_CACHE_HOME").unwrap_or("")
+    if cache != "" and exists(cache) and cache not in binds:
+        a.append("--ro-bind")
+        a.append(cache)
+        a.append(cache)
     for b in binds:
         a.append("--bind")
         a.append(b)
@@ -185,7 +203,7 @@ def run_code(req: RunRequest) -> RunResult throws HTTPException:
     var mode = ""
     if req.interp:
         mode = " --interp"
-    var script = f"d=$(mktemp -d) || exit 125; cat > \"$d/main.pat\"; cd \"$d\"; ulimit -t {CPU_SECONDS}; ulimit -v {MEMORY_KB} 2>/dev/null; perl -e 'alarm shift; exec @ARGV' {WALL_SECONDS} \"$PATPLAY_BIN\" run{mode} main.pat; s=$?; cd /; rm -rf \"$d\"; if [ $s -ge 128 ]; then echo \"stopped: a limit was reached ({CPU_SECONDS} s of CPU, {WALL_SECONDS} s in all)\" >&2; exit 124; fi; exit $s"
+    var script = f"echo 1000 > /proc/self/oom_score_adj 2>/dev/null; d=$(mktemp -d) || exit 125; cat > \"$d/main.pat\"; cd \"$d\"; ulimit -t {CPU_SECONDS}; ulimit -v {MEMORY_KB} 2>/dev/null; {{ perl -e 'alarm shift; exec @ARGV' {WALL_SECONDS} \"$PATPLAY_BIN\" run{mode} main.pat 2> \"$d/err\"; echo $? > \"$d/st\"; }} | head -c {OUTPUT_BYTES + 1}; head -c {OUTPUT_BYTES + 1} \"$d/err\" >&2; s=$(cat \"$d/st\" 2>/dev/null || echo 141); cd /; rm -rf \"$d\"; if [ $s -ge 128 ]; then echo \"stopped: a limit was reached ({CPU_SECONDS} s of CPU, {WALL_SECONDS} s in all)\" >&2; exit 124; fi; exit $s"
     var t0 = perf_counter()
     var cmd = jail_args([])
     for c in ["/usr/bin/env", f"PATPLAY_BIN={pat_binary()}", "/bin/sh", "-c", script]:
@@ -211,7 +229,7 @@ def compile_code(req: CompileRequest) -> CompileResult throws HTTPException:
     """
     if req.code.trim() == "":
         raise HTTPException(400, "an empty program")
-    var script = f"d=$(mktemp -d) || exit 125; cat > \"$d/main.pat\"; cd \"$d\"; ulimit -t {CPU_SECONDS}; ulimit -v {MEMORY_KB} 2>/dev/null; perl -e 'alarm shift; exec @ARGV' {WALL_SECONDS} \"$PATPLAY_PATC\" main.pat -o main.wasm --target wasm > /dev/null; s=$?; if [ $s -eq 0 ]; then base64 < main.wasm | tr -d '\\n'; fi; cd /; rm -rf \"$d\"; if [ $s -ge 128 ]; then echo \"stopped: a limit was reached ({CPU_SECONDS} s of CPU, {WALL_SECONDS} s in all)\" >&2; exit 124; fi; exit $s"
+    var script = f"echo 1000 > /proc/self/oom_score_adj 2>/dev/null; d=$(mktemp -d) || exit 125; cat > \"$d/main.pat\"; cd \"$d\"; ulimit -t {CPU_SECONDS}; ulimit -v {MEMORY_KB} 2>/dev/null; perl -e 'alarm shift; exec @ARGV' {WALL_SECONDS} \"$PATPLAY_PATC\" main.pat -o main.wasm --target wasm > /dev/null; s=$?; if [ $s -eq 0 ]; then base64 < main.wasm | tr -d '\\n'; fi; cd /; rm -rf \"$d\"; if [ $s -ge 128 ]; then echo \"stopped: a limit was reached ({CPU_SECONDS} s of CPU, {WALL_SECONDS} s in all)\" >&2; exit 124; fi; exit $s"
     var t0 = perf_counter()
     var cmd = jail_args(jail_binds())
     for c in ["/usr/bin/env", f"PATPLAY_PATC={patc_binary()}", "/bin/sh", "-c", script]:
